@@ -19,8 +19,9 @@ class KvStore {
     this.capacity = capacity;
     this.walPath = walPath;
     this.map = new Map();
-    this.head = null; // Most recently used
-    this.tail = null; // Least recently used
+    // head = Most Recently Used (MRU), tail = Least Recently Used (LRU)
+    this.head = null;
+    this.tail = null;
     this.stats = {
       hits: 0,
       misses: 0,
@@ -36,31 +37,48 @@ class KvStore {
     return node.expiresAt !== null && now >= node.expiresAt;
   }
 
-  _detach(node) {
-    if (node.prev) node.prev.next = node.next;
-    else this.head = node.next;
+  _removeNode(node) {
+    if (!node) return;
+    if (node.prev) {
+      node.prev.next = node.next;
+    } else {
+      this.head = node.next;
+    }
 
-    if (node.next) node.next.prev = node.prev;
-    else this.tail = node.prev;
+    if (node.next) {
+      node.next.prev = node.prev;
+    } else {
+      this.tail = node.prev;
+    }
 
     node.prev = null;
     node.next = null;
   }
 
-  _moveToFront(node) {
-    if (this.head === node) return;
-    this._detach(node);
+  _insertAtHead(node) {
     node.prev = null;
     node.next = this.head;
-    if (this.head) this.head.prev = node;
+
+    if (this.head) {
+      this.head.prev = node;
+    }
     this.head = node;
-    if (!this.tail) this.tail = node;
+
+    if (!this.tail) {
+      this.tail = node;
+    }
+  }
+
+  _promote(node) {
+    if (this.head === node) return;
+    this._removeNode(node);
+    this._insertAtHead(node);
   }
 
   _evictLru() {
     if (!this.tail) return;
     const evicted = this.tail;
-    this._detach(evicted);
+    this._removeNode(evicted);
     this.map.delete(evicted.key);
     this.stats.evictions += 1;
   }
@@ -89,7 +107,7 @@ class KvStore {
       const existing = this.map.get(key);
       existing.value = value;
       existing.expiresAt = expiresAt;
-      this._moveToFront(existing);
+      this._promote(existing);
       return;
     }
 
@@ -99,13 +117,13 @@ class KvStore {
 
     const node = new Node(key, value, expiresAt);
     this.map.set(key, node);
-    this._moveToFront(node);
+    this._insertAtHead(node);
   }
 
   _deleteInternal(key) {
     const node = this.map.get(key);
     if (!node) return false;
-    this._detach(node);
+    this._removeNode(node);
     this.map.delete(key);
     return true;
   }
@@ -130,7 +148,7 @@ class KvStore {
       return null;
     }
 
-    this._moveToFront(node);
+    this._promote(node);
     this.stats.hits += 1;
     return node.value;
   }
