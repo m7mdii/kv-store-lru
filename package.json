@@ -1,0 +1,9 @@
+{
+  "name": "kv-store-lru",
+  "version": "1.0.0",
+  "description": "In-memory key-value store with O(1) LRU eviction, TTL expiration, and Write-Ahead Log (WAL) recovery",
+  "main": "src/kvStore.js",
+  "scripts": {
+    "test": "node --test"
+  }
+}
